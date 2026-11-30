@@ -2,7 +2,7 @@ use crate::ErrorFlags::DnsNameInvalidCompression;
 use crate::{ErrorFlags, IResult};
 use nom::error::ErrorKind;
 use nom::multi::length_data;
-use nom::number::streaming::{be_u16, be_u8};
+use nom::number::streaming::{be_u8, be_u16};
 use sawp::error::NomError;
 use sawp_flags::{Flag, Flags};
 
@@ -54,7 +54,7 @@ impl Name {
 
     pub fn parse<'b: 'i + 'r, 'i: 'r, 'r>(
         reference_bytes: &'b [u8],
-    ) -> impl FnMut(&'i [u8]) -> IResult<(Vec<u8>, Flags<ErrorFlags>)> + 'r {
+    ) -> impl FnMut(&'i [u8]) -> IResult<'i, (Vec<u8>, Flags<ErrorFlags>)> + 'r {
         move |mut input| {
             let mut current_position = input;
             let mut current_position_is_base = true;

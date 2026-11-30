@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 
-use super::{payloads::Attribute, Direction, Ike, Message};
+use super::{Direction, Ike, Message, payloads::Attribute};
 
 use sawp::{error::Error, parser::Parse};
 
@@ -13,30 +13,30 @@ pub struct ParseResult {
     error: *mut Error,
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn sawp_ike_create() -> *mut Ike {
     let parser = Ike::default();
     parser.into_ffi_ptr()
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn sawp_ike_destroy(d: *mut Ike) {
     if !d.is_null() {
-        drop(Box::from_raw(d));
+        drop(unsafe { Box::from_raw(d) });
     }
 }
 
 /// # Safety
 /// function will panic if called with null
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn sawp_ike_parse(
     parser: *const Ike,
     direction: Direction,
     data: *const u8,
     length: usize,
 ) -> *mut ParseResult {
-    let input = std::slice::from_raw_parts(data, length);
-    match (*parser).parse(input, direction) {
+    let input = unsafe { std::slice::from_raw_parts(data, length) };
+    match unsafe { &*parser }.parse(input, direction) {
         Ok((sl, message)) => ParseResult {
             message: message.into_ffi_ptr(),
             // Should never actually underflow as parse cannot grow the input slice
@@ -66,21 +66,21 @@ impl Drop for ParseResult {
 
 /// Free ParseResult
 /// Will also destroy contained message and error
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn sawp_ike_parse_result_destroy(d: *mut ParseResult) {
     if !d.is_null() {
-        drop(Box::from_raw(d));
+        drop(unsafe { Box::from_raw(d) });
     }
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn sawp_ike_message_destroy(d: *mut Message) {
     if !d.is_null() {
-        drop(Box::from_raw(d));
+        drop(unsafe { Box::from_raw(d) });
     }
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn sawp_ike_vec_attributes_ptr_to_idx(
     #[allow(clippy::ptr_arg)] vec: &Vec<Attribute>,
     n: usize,
@@ -88,14 +88,14 @@ pub unsafe extern "C" fn sawp_ike_vec_attributes_ptr_to_idx(
     vec.get(n).unwrap()
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn sawp_ike_vec_attributes_get_size(
     #[allow(clippy::ptr_arg)] vec: &Vec<Attribute>,
 ) -> usize {
     vec.len()
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn sawp_ike_2d_vec_ptr_to_idx(
     #[allow(clippy::ptr_arg)] vec: &Vec<Vec<u8>>,
     n: usize,
@@ -103,7 +103,7 @@ pub unsafe extern "C" fn sawp_ike_2d_vec_ptr_to_idx(
     vec.get(n).unwrap()
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn sawp_ike_2d_vec_get_size(
     #[allow(clippy::ptr_arg)] vec: &Vec<Vec<u8>>,
 ) -> usize {

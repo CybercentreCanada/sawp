@@ -38,8 +38,8 @@ members = [
 
 [workspace.package]
 # Minimum supported rust version
-rust-version = "1.75.0"
-edition = "2021"
+rust-version = "1.85.0"
+edition = "2024"
 
 [features]
 ffi = ["cbindgen", "sawp-ffi"]
