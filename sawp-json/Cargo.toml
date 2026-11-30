@@ -31,7 +31,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dev-dependencies]
 criterion = { workspace = true }
-rstest = "0.6"
+rstest = { workspace = true }
 
 [[bench]]
 name = "json"

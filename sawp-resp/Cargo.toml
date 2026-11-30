@@ -36,7 +36,7 @@ num_enum = "0.5.1"
 crate-type = ["staticlib", "rlib", "cdylib"]
 
 [dev-dependencies]
-rstest = "0.6.4"
+rstest = { workspace = true }
 
 # Override default replacements
 [package.metadata.release]

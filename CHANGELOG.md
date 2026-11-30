@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - sawp: MSRV to 1.85 and Edition 2024
 - sawp: update criterion to 0.7
+- sawp: update rstest to 0.29.1
+
 ### Fixed
 - sawp-modbus: Read Holding/Input Registers responses no longer get `DATA_VALUE` in `Message::matches()`: register reads expect two octets per register, not one bit
 
