@@ -41,6 +41,9 @@ members = [
 rust-version = "1.85.0"
 edition = "2024"
 
+[workspace.dependencies]
+criterion = "0.7.0"
+
 [features]
 ffi = ["cbindgen", "sawp-ffi"]
 # Makes error messages more descriptive and verbose at the cost of allocating
@@ -54,14 +57,6 @@ bench = false
 [build-dependencies]
 cbindgen = {version = "0.15", optional = true}
 
-[dev-dependencies]
-criterion = "=0.3.4"
-
 [dependencies]
 sawp-ffi = { path = "sawp-ffi", version = "^0.14.0", optional = true}
 nom = "7.1.1"
-
-[[bench]]
-name = "modbus"
-path = "benches/modbus.rs"
-harness = false
