@@ -219,7 +219,7 @@
 mod attrs;
 use crate::attrs::*;
 
-use heck::SnakeCase;
+use heck::ToSnakeCase;
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 
@@ -239,7 +239,7 @@ pub fn derive_sawp_ffi(input: proc_macro::TokenStream) -> proc_macro::TokenStrea
 
 fn impl_sawp_ffi(ast: &syn::DeriveInput) -> TokenStream {
     let name = &ast.ident;
-    let ffi_metas: Vec<syn::NestedMeta> = ast.attrs.iter().flat_map(get_ffi_meta).collect();
+    let ffi_metas: Vec<syn::Meta> = ast.attrs.iter().flat_map(get_ffi_meta).collect();
     let prefix = get_ffi_prefix(&ffi_metas);
     match &ast.data {
         syn::Data::Struct(data) => gen_struct_accessors(&prefix, name, data),
@@ -351,10 +351,9 @@ type ReturnType = (TokenStream, TokenStream);
 fn return_type(
     field: &TokenStream,
     ty: &syn::Type,
-    metas: &[syn::NestedMeta],
+    metas: &[syn::Meta],
     always_ptr: bool,
 ) -> ReturnType {
-    get_ffi_flag(metas);
     if !always_ptr && (is_cpp_type(ty) || has_ffi_copy_meta(metas)) {
         (quote! {#ty}, quote! {#field})
     } else if let Some(flag_repr) = get_ffi_flag(metas) {
@@ -415,8 +414,7 @@ fn gen_struct_accessors(
                 _ => continue,
             }
 
-            let ffi_metas: Vec<syn::NestedMeta> =
-                field.attrs.iter().flat_map(get_ffi_meta).collect();
+            let ffi_metas: Vec<syn::Meta> = field.attrs.iter().flat_map(get_ffi_meta).collect();
             if has_ffi_skip_meta(&ffi_metas) {
                 continue;
             }
@@ -439,7 +437,7 @@ fn gen_struct_accessors(
 /// Otherwise return *const TYPE
 fn gen_field_accessor(
     prefix: &Option<String>,
-    metas: &[syn::NestedMeta],
+    metas: &[syn::Meta],
     struct_name: &syn::Ident,
     field: &syn::Ident,
     ty: &syn::Type,
@@ -661,7 +659,7 @@ fn gen_enum_accessors(
     prefix: &Option<String>,
     name: &syn::Ident,
     data: &syn::DataEnum,
-    top_level_metas: &[syn::NestedMeta],
+    top_level_metas: &[syn::Meta],
 ) -> TokenStream {
     let variants: Vec<&syn::Variant> = data.variants.iter().collect();
     let mut stream = gen_enum_type(prefix, name, &variants);
@@ -671,7 +669,7 @@ fn gen_enum_accessors(
             match &variant.fields {
                 syn::Fields::Named(fields) => {
                     for field in &fields.named {
-                        let ffi_metas: Vec<syn::NestedMeta> =
+                        let ffi_metas: Vec<syn::Meta> =
                             field.attrs.iter().flat_map(get_ffi_meta).collect();
                         if has_ffi_skip_meta(&ffi_metas) {
                             continue;
@@ -689,7 +687,7 @@ fn gen_enum_accessors(
                 }
                 syn::Fields::Unnamed(fields) => {
                     for (i, field) in (&fields.unnamed).into_iter().enumerate() {
-                        let ffi_metas: Vec<syn::NestedMeta> =
+                        let ffi_metas: Vec<syn::Meta> =
                             field.attrs.iter().flat_map(get_ffi_meta).collect();
                         if has_ffi_skip_meta(&ffi_metas) {
                             continue;
@@ -710,7 +708,7 @@ fn gen_enum_accessors(
 /// Will have the form ENUM_get_VARIANT_FIELD
 fn gen_enum_named_accessor(
     prefix: &Option<String>,
-    metas: &[syn::NestedMeta],
+    metas: &[syn::Meta],
     enum_name: &syn::Ident,
     variant: &syn::Variant,
     field: &syn::Ident,
@@ -849,7 +847,7 @@ fn gen_enum_named_accessor(
 /// Generated function will return nullptr if called on wrong variant
 fn gen_enum_unnamed_accessor(
     prefix: &Option<String>,
-    metas: &[syn::NestedMeta],
+    metas: &[syn::Meta],
     enum_name: &syn::Ident,
     variant: &syn::Variant,
     field: usize,
