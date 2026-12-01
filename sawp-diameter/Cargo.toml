@@ -24,7 +24,7 @@ verbose = ["sawp/verbose"]
 [dependencies]
 sawp = { path = "..", version = "^0.14.0" }
 sawp-flags = { path = "../sawp-flags", version = "^0.14.0" }
-nom = "7.1.1"
+nom = { workspace = true }
 num_enum = "0.5.1"
 
 [dev-dependencies]

@@ -59,7 +59,8 @@
 pub mod header;
 pub mod payloads;
 
-use header::{Header, IkeFlags, HEADER_LEN};
+use header::{HEADER_LEN, Header, IkeFlags};
+use nom::Parser;
 use payloads::{Payload, PayloadType};
 
 use sawp::error::Result;
@@ -78,7 +79,6 @@ use sawp_ffi::GenerateFFI;
 use nom::bytes::streaming::{tag, take};
 use nom::combinator::opt;
 use nom::number::streaming::be_u32;
-use nom::sequence::tuple;
 
 type IResult<'a, O> = nom::IResult<&'a [u8], O, sawp::error::NomError<&'a [u8]>>;
 
@@ -209,12 +209,13 @@ impl<'a> Parse<'a> for Ike {
         let input = match self.saw_udp_encapsulation.get() {
             // Previously saw encapsulation
             Some(true) => {
-                let (input, non_esp_marker) = opt(tag(b"\x00\x00\x00\x00"))(input)?;
+                let (input, non_esp_marker) =
+                    opt(tag(b"\x00\x00\x00\x00".as_ref())).parse(input)?;
                 if non_esp_marker.is_some() {
                     // marker present, must be IKE. Continue
                     input
                 } else {
-                    let (input, (spi, sequence)) = tuple((be_u32, be_u32))(input)?;
+                    let (input, (spi, sequence)) = (be_u32, be_u32).parse(input)?;
                     return Ok((input, Some(Message::Esp(EspMessage { spi, sequence }))));
                 }
             }
@@ -225,7 +226,8 @@ impl<'a> Parse<'a> for Ike {
             }
             // Not yet determined
             None => {
-                let (input, non_esp_marker) = opt(tag(b"\x00\x00\x00\x00"))(input)?;
+                let (input, non_esp_marker) =
+                    opt(tag(b"\x00\x00\x00\x00".as_ref())).parse(input)?;
                 self.saw_udp_encapsulation
                     .set(Some(non_esp_marker.is_some()));
                 input

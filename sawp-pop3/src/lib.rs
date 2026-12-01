@@ -46,6 +46,7 @@
 //! }
 //! ```
 
+use nom::Parser;
 /// Re-export of the `Flags` struct that is used to represent bit flags
 /// in this crate.
 pub use sawp_flags::{Flag, Flags};
@@ -234,7 +235,7 @@ pub struct Message {
 
 pub struct POP3 {}
 
-impl<'a> Probe<'a> for POP3 {}
+impl Probe<'_> for POP3 {}
 
 impl Protocol<'_> for POP3 {
     type Message = Message;
@@ -257,7 +258,7 @@ impl POP3 {
     fn parse_response(input: &[u8]) -> Result<(&[u8], Message)> {
         let mut flags: Flags<ErrorFlag> = ErrorFlag::none();
 
-        let (input, raw_status) = terminated(is_not(" \r"), opt(char(' ')))(input)?;
+        let (input, raw_status) = terminated(is_not(" \r"), opt(char(' '))).parse(input)?;
         let status = Status::try_from(raw_status)?;
         let first_line = terminated(take_until(CRLF), crlf);
         let additional_line = terminated(preceded(opt(char('.')), take_until(CRLF)), crlf);
@@ -265,7 +266,8 @@ impl POP3 {
         let (input, (header, data)) = pair(
             first_line,
             opt(many_till(additional_line, termination_line)),
-        )(input)?;
+        )
+        .parse(input)?;
 
         let header = header.to_vec();
         let data: Vec<Vec<u8>> = match data {
@@ -292,9 +294,9 @@ impl POP3 {
     fn parse_command(input: &[u8]) -> Result<(&[u8], Message)> {
         let mut flags: Flags<ErrorFlag> = ErrorFlag::none();
 
-        let (input, raw_keyword) = terminated(is_not(" \r"), opt(char(' ')))(input)?;
+        let (input, raw_keyword) = terminated(is_not(" \r"), opt(char(' '))).parse(input)?;
         let keyword = Keyword::try_from(raw_keyword)?;
-        let (input, raw_args) = terminated(take_until(CRLF), crlf)(input)?;
+        let (input, raw_args) = terminated(take_until(CRLF), crlf).parse(input)?;
         let args: Vec<Vec<u8>> = raw_args
             .split(|&x| x == b' ')
             .map(|x| x.to_vec())
