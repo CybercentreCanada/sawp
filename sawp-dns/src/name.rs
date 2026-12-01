@@ -1,8 +1,9 @@
 use crate::ErrorFlags::DnsNameInvalidCompression;
 use crate::{ErrorFlags, IResult};
+use nom::Parser;
 use nom::error::ErrorKind;
 use nom::multi::length_data;
-use nom::number::streaming::{be_u16, be_u8};
+use nom::number::streaming::{be_u8, be_u16};
 use sawp::error::NomError;
 use sawp_flags::{Flag, Flags};
 
@@ -20,7 +21,7 @@ pub struct Name {}
 
 impl Name {
     fn parse_label(input: &[u8]) -> IResult<'_, (&[u8], Flags<ErrorFlags>)> {
-        let (rem, label) = length_data::<_, _, sawp::error::NomError<&[u8]>, _>(be_u8)(input)?;
+        let (rem, label) = length_data::<_, sawp::error::NomError<&[u8]>, _>(be_u8).parse(input)?;
 
         let error_flags = if label.len() > DNS_MAX_LABEL_LEN {
             ErrorFlags::DnsLabelExceedsMaxLen.into()
@@ -54,7 +55,7 @@ impl Name {
 
     pub fn parse<'b: 'i + 'r, 'i: 'r, 'r>(
         reference_bytes: &'b [u8],
-    ) -> impl FnMut(&'i [u8]) -> IResult<(Vec<u8>, Flags<ErrorFlags>)> + 'r {
+    ) -> impl FnMut(&'i [u8]) -> IResult<'i, (Vec<u8>, Flags<ErrorFlags>)> + 'r {
         move |mut input| {
             let mut current_position = input;
             let mut current_position_is_base = true;
@@ -139,6 +140,7 @@ mod test {
 
     use crate::name::Name;
     use crate::{ErrorFlags, IResult};
+    use nom::Parser;
     use rstest::rstest;
     use sawp_flags::{Flag, Flags};
 
@@ -492,6 +494,6 @@ mod test {
     ),
     )]
     fn name(input: &[u8], reference_bytes: &[u8], expected: IResult<(Vec<u8>, Flags<ErrorFlags>)>) {
-        assert_eq!(Name::parse(reference_bytes)(input), expected);
+        assert_eq!(Name::parse(reference_bytes).parse(input), expected);
     }
 }

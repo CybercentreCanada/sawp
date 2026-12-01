@@ -50,7 +50,7 @@ use sawp_flags::BitFlags;
 pub use sawp_flags::{Flag, Flags};
 
 use nom::bytes::streaming::take;
-use nom::number::streaming::{be_u16, be_u32, be_u8};
+use nom::number::streaming::{be_u8, be_u16, be_u32};
 
 use std::ops::BitAnd;
 

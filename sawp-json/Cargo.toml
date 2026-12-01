@@ -30,8 +30,8 @@ serde_json = "1.0"
 crate-type = ["cdylib", "rlib"]
 
 [dev-dependencies]
-criterion = "=0.3.4"
-rstest = "0.6"
+criterion = { workspace = true }
+rstest = { workspace = true }
 
 [[bench]]
 name = "json"

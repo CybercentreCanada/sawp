@@ -50,7 +50,7 @@ use sawp_flags::{BitFlags, Flag, Flags};
 use nom::bytes::streaming::{take, take_until};
 use nom::character::streaming::crlf;
 use nom::number::streaming::be_u8;
-use nom::{AsBytes, FindToken, InputTakeAtPosition};
+use nom::{AsBytes, FindToken, Input};
 
 use num_enum::TryFromPrimitive;
 
@@ -161,7 +161,7 @@ impl Message {}
 #[derive(Debug)]
 pub struct Resp {}
 
-impl<'a> Protocol<'a> for Resp {
+impl Protocol<'_> for Resp {
     type Message = Message;
 
     fn name() -> &'static str {

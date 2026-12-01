@@ -13,8 +13,8 @@ use nom::bytes::streaming::take;
 use nom::combinator;
 use nom::error::ErrorKind;
 use nom::multi::many0;
-use nom::number::streaming::{be_u24, be_u32, be_u64, be_u8};
-use nom::IResult;
+use nom::number::streaming::{be_u8, be_u24, be_u32, be_u64};
+use nom::{IResult, Parser};
 
 use num_enum::TryFromPrimitive;
 use std::convert::TryFrom;
@@ -368,8 +368,8 @@ impl Header {
 
     pub fn parse(input: &[u8]) -> IResult<&[u8], (Self, Flags<ErrorFlags>)> {
         let mut error_flags = ErrorFlags::none();
-        let (input, version) = tag(&[1u8])(input)?;
-        let (input, length) = length(Self::PRE_LENGTH_SIZE)(input)?;
+        let (input, version) = tag([1u8].as_slice()).parse(input)?;
+        let (input, length) = length(Self::PRE_LENGTH_SIZE).parse(input)?;
         if (length as usize) < Self::SIZE {
             return Err(nom::Err::Error(NomError::new(
                 input,
@@ -470,7 +470,7 @@ impl AVP {
         if Self::reserved_set(flags) {
             error_flags |= ErrorFlags::NonZeroReserved;
         }
-        let (input, length) = length(Self::PRE_LENGTH_SIZE)(input)?;
+        let (input, length) = length(Self::PRE_LENGTH_SIZE).parse(input)?;
         let header_size = if Self::vendor_specific_flag(flags) {
             Self::PRE_LENGTH_SIZE + 4
         } else {
@@ -490,8 +490,8 @@ impl AVP {
             (input, None)
         };
 
-        let (input, data) = take(data_length)(input)?;
-        let (input, padding) = take(Self::padding(data_length))(input)?;
+        let (input, data) = take(data_length).parse(input)?;
+        let (input, padding) = take(Self::padding(data_length)).parse(input)?;
         if !padding.iter().all(|&item| item == 0) {
             error_flags |= ErrorFlags::NonZeroPadding;
         }
@@ -552,7 +552,7 @@ fn parse_avps_with_depth(
     depth: DepthGuard,
 ) -> IResult<&[u8], (Vec<AVP>, Flags<ErrorFlags>)> {
     let (rest, avps_flags) =
-        many0(combinator::complete(|i| AVP::parse_with_depth(i, depth)))(input)?;
+        many0(combinator::complete(|i| AVP::parse_with_depth(i, depth))).parse(input)?;
     if !rest.is_empty() {
         // many0 will stop if subparser fails, but should read all
         Err(nom::Err::Error(NomError::new(input, ErrorKind::Many0)))
@@ -580,7 +580,7 @@ impl<'a> Parse<'a> for Diameter {
 
         // Don't have to worry about splitting slice causing incomplete
         // Because we have verified the length in Header::parse
-        let (input, avps_input) = combinator::complete(take(header.length()))(input)?;
+        let (input, avps_input) = combinator::complete(take(header.length())).parse(input)?;
         let (_, (avps, flags)) = parse_avps(avps_input)?;
         error_flags |= flags;
         Ok((
@@ -594,7 +594,7 @@ impl<'a> Parse<'a> for Diameter {
     }
 }
 
-impl<'a> Probe<'a> for Diameter {}
+impl Probe<'_> for Diameter {}
 
 #[cfg(test)]
 mod tests {
@@ -1504,7 +1504,7 @@ mod tests {
         input.extend_from_slice(&[0x00; 4]); // app id
         input.extend_from_slice(&[0x00; 4]); // hop-by-hop id
         input.extend_from_slice(&[0x00; 4]); // end-to-end id
-                                             // Nested FailedAVP headers, outermost first
+        // Nested FailedAVP headers, outermost first
         for i in 0..DEPTH {
             let avp_len = (AVP::PRE_LENGTH_SIZE * (DEPTH - i)) as u32;
             input.extend_from_slice(&[0x00, 0x00, 0x01, 0x17]); // code 279 = FailedAVP

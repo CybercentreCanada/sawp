@@ -45,6 +45,7 @@
 
 #![allow(clippy::unneeded_field_pattern)]
 
+use nom::Parser;
 /// Re-export of the `Flags` struct that is used to represent bit flags
 /// in this crate.
 pub use sawp_flags::{Flag, Flags};
@@ -57,7 +58,7 @@ use sawp::protocol::Protocol;
 use sawp_flags::BitFlags;
 
 use nom::bytes::streaming::take;
-use nom::number::streaming::{be_u16, be_u8};
+use nom::number::streaming::{be_u8, be_u16};
 
 use num_enum::TryFromPrimitive;
 use std::convert::TryFrom;
@@ -555,7 +556,7 @@ impl Message {
         }
 
         let (input, diag_func) = be_u16(input)?;
-        let (input, rest) = take(self.data_length() - 2)(input)?;
+        let (input, rest) = take(self.data_length() - 2).parse(input)?;
 
         self.data = Data::Diagnostic {
             func: Diagnostic::new(diag_func),
@@ -575,7 +576,7 @@ impl Message {
 
         let (input, raw_mei) = be_u8(input)?;
         let mei_type = MEI::new(raw_mei);
-        let (input, rest) = take(self.data_length() - 1)(input)?;
+        let (input, rest) = take(self.data_length() - 1).parse(input)?;
 
         self.data = Data::MEI {
             mei_type,
@@ -586,7 +587,7 @@ impl Message {
     }
 
     fn parse_bytevec<'a>(&mut self, input: &'a [u8]) -> Result<&'a [u8]> {
-        let (input, data) = take(self.data_length())(input)?;
+        let (input, data) = take(self.data_length()).parse(input)?;
         self.data = Data::ByteVec(data.to_vec());
         Ok(input)
     }
@@ -637,7 +638,7 @@ impl Message {
             self.error_flags |= ErrorFlags::DATA_VALUE;
         }
 
-        let (input, data) = take(self.data_length() - 1)(input)?;
+        let (input, data) = take(self.data_length() - 1).parse(input)?;
         self.data = Data::Read(Read::Response(data.to_vec()));
         Ok(input)
     }
@@ -699,7 +700,7 @@ impl Message {
                 self.error_flags |= ErrorFlags::DATA_VALUE;
             }
 
-            let (input, data) = take(self.length - offset)(input)?;
+            let (input, data) = take(self.length - offset).parse(input)?;
 
             self.data = match &self.data {
                 Data::Read(read) => Data::ReadWrite {
@@ -1241,7 +1242,7 @@ impl<'a> Parse<'a> for Modbus {
             }
         }
 
-        let (input, data) = take(length)(input)?;
+        let (input, data) = take(length).parse(input)?;
         let (data, unit_id) = be_u8(data)?;
         let (data, raw_func) = be_u8(data)?;
         message.unit_id = unit_id;

@@ -1,4 +1,6 @@
-use criterion::{black_box, criterion_group, criterion_main, Criterion};
+use std::hint::black_box;
+
+use criterion::{Criterion, criterion_group, criterion_main};
 use sawp::parser::{Direction, Parse};
 use sawp_json::{Json, Message};
 use serde_json::json;

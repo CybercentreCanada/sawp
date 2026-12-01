@@ -41,6 +41,7 @@
 
 #![allow(clippy::unneeded_field_pattern)]
 
+use nom::Parser;
 use sawp::error::{NomError, Result};
 use sawp::parser::{Direction, Parse};
 use sawp::probe::Probe;
@@ -142,7 +143,7 @@ pub struct Message {
 #[derive(Debug)]
 pub struct TFTP {}
 
-impl<'a> Probe<'a> for TFTP {}
+impl Probe<'_> for TFTP {}
 
 impl Protocol<'_> for TFTP {
     type Message = Message;
@@ -157,13 +158,15 @@ fn parse_options(input: &'_ [u8]) -> Result<(&'_ [u8], Vec<OptionExtension>)> {
     let mut options: Vec<OptionExtension> = Vec::new();
     while !bytes.is_empty() {
         let (rest, name) = map_res(
-            terminated(take_while(|c| c != 0), tag(&[0])),
+            terminated(take_while(|c| c != 0), tag([0].as_slice())),
             std::str::from_utf8,
-        )(bytes)?;
+        )
+        .parse(bytes)?;
         let (rest, value) = map_res(
-            terminated(take_while(|c| c != 0), tag(&[0])),
+            terminated(take_while(|c| c != 0), tag([0].as_slice())),
             std::str::from_utf8,
-        )(rest)?;
+        )
+        .parse(rest)?;
         options.push(OptionExtension {
             name: name.into(),
             value: value.into(),
@@ -185,13 +188,15 @@ impl<'a> Parse<'a> for TFTP {
             let (input, packet) = match op_code {
                 OpCode::ReadRequest | OpCode::WriteRequest => {
                     let (input, filename) = map_res(
-                        terminated(take_while(|c| c != 0), tag(&[0])),
+                        terminated(take_while(|c| c != 0), tag([0].as_slice())),
                         std::str::from_utf8,
-                    )(input)?;
+                    )
+                    .parse(input)?;
                     let (input, mode) = map_res(
-                        terminated(take_while(|c| c != 0), tag(&[0])),
+                        terminated(take_while(|c| c != 0), tag([0].as_slice())),
                         std::str::from_utf8,
-                    )(input)?;
+                    )
+                    .parse(input)?;
                     let mode = match &mode.to_lowercase()[..] {
                         "netascii" => Mode::NetASCII,
                         "octet" => Mode::Octet,
@@ -230,9 +235,10 @@ impl<'a> Parse<'a> for TFTP {
                 OpCode::Error => {
                     let (input, raw_code) = be_u16(input)?;
                     let (input, message) = map_res(
-                        terminated(take_while(|c| c != 0), tag(&[0])),
+                        terminated(take_while(|c| c != 0), tag([0].as_slice())),
                         std::str::from_utf8,
-                    )(input)?;
+                    )
+                    .parse(input)?;
 
                     let code = ErrorCode::try_from(raw_code).unwrap_or(ErrorCode::Unknown);
                     (

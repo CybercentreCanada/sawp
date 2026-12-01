@@ -46,7 +46,7 @@ impl<'a> Parse<'a> for Json {
     }
 }
 
-impl<'a> Probe<'a> for Json {}
+impl Probe<'_> for Json {}
 
 #[cfg(test)]
 mod tests {

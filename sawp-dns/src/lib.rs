@@ -229,7 +229,7 @@ impl Message {}
 #[derive(Debug)]
 pub struct Dns {}
 
-impl<'a> Protocol<'a> for Dns {
+impl Protocol<'_> for Dns {
     type Message = Message;
 
     fn name() -> &'static str {
@@ -237,7 +237,7 @@ impl<'a> Protocol<'a> for Dns {
     }
 }
 
-impl<'a> Probe<'a> for Dns {}
+impl Probe<'_> for Dns {}
 
 /// Returns ErrorKind::Incomplete if more data is needed.
 /// If part of the message was parsed successfully will attempt to return a partial message

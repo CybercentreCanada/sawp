@@ -1,5 +1,6 @@
 use crate::{ErrorFlags, PayloadType};
 
+use nom::Parser;
 use sawp::error::Result;
 use sawp_flags::{BitFlags, Flag, Flags};
 
@@ -7,8 +8,7 @@ use sawp_flags::{BitFlags, Flag, Flags};
 use sawp_ffi::GenerateFFI;
 
 use nom::combinator::{map, verify};
-use nom::number::streaming::{be_u32, be_u64, be_u8};
-use nom::sequence::tuple;
+use nom::number::streaming::{be_u8, be_u32, be_u64};
 
 use num_enum::FromPrimitive;
 
@@ -122,7 +122,7 @@ impl Header {
         let (
             input,
             (initiator_spi, responder_spi, next_payload, (version, (major_version, minor_version))),
-        ) = tuple((
+        ) = (
             be_u64,
             be_u64,
             map(be_u8, PayloadType::from),
@@ -130,7 +130,8 @@ impl Header {
                 map(be_u8, |version| (version, Self::split_version(version))),
                 |(_, (major, _))| (1..=2).contains(major),
             ),
-        ))(input)?;
+        )
+            .parse(input)?;
 
         let next_payload = if (major_version == 1 && !next_payload.is_v1())
             || (major_version == 2 && !next_payload.is_v2())
@@ -143,12 +144,13 @@ impl Header {
             error_flags |= ErrorFlags::UnknownPayload;
         }
 
-        let (input, (exchange_type, flags, message_id, length)) = tuple((
+        let (input, (exchange_type, flags, message_id, length)) = (
             map(be_u8, ExchangeType::from),
             map(be_u8, Flags::<IkeFlags>::from_bits),
             be_u32,
             verify(be_u32, |length| *length >= HEADER_LEN),
-        ))(input)?;
+        )
+            .parse(input)?;
         if exchange_type == ExchangeType::Unknown {
             error_flags |= ErrorFlags::UnknownExchange;
         }

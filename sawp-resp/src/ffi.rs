@@ -11,30 +11,30 @@ pub struct ParseResult {
     error: *mut Error,
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn sawp_resp_create() -> *mut Resp {
     let parser = Resp {};
     parser.into_ffi_ptr()
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn sawp_resp_destroy(r: *mut Resp) {
     if !r.is_null() {
-        drop(Box::from_raw(r));
+        drop(unsafe { Box::from_raw(r) });
     }
 }
 
 /// # Safety
 /// function will panic if called with null
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn sawp_resp_parse(
     parser: *const Resp,
     direction: Direction,
     data: *const u8,
     length: usize,
 ) -> *mut ParseResult {
-    let input = std::slice::from_raw_parts(data, length);
-    match (*parser).parse(input, direction) {
+    let input = unsafe { std::slice::from_raw_parts(data, length) };
+    match unsafe { &*parser }.parse(input, direction) {
         Ok((sl, message)) => ParseResult {
             message: message.into_ffi_ptr(),
             size_read: length - sl.len(),
@@ -54,25 +54,25 @@ impl Drop for ParseResult {
     fn drop(&mut self) {
         unsafe {
             sawp_resp_message_destroy(self.message);
-            if !self.error.is_null() {
-                drop(Box::from_raw(self.error));
-            }
+        }
+        if !self.error.is_null() {
+            drop(unsafe { Box::from_raw(self.error) });
         }
     }
 }
 
 /// Free ParseResult
 /// Will also destroy contained message and error
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn sawp_resp_parse_result_destroy(d: *mut ParseResult) {
     if !d.is_null() {
-        drop(Box::from_raw(d));
+        drop(unsafe { Box::from_raw(d) });
     }
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn sawp_resp_message_destroy(d: *mut Message) {
     if !d.is_null() {
-        drop(Box::from_raw(d));
+        drop(unsafe { Box::from_raw(d) });
     }
 }

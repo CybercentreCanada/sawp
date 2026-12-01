@@ -25,7 +25,7 @@
 //! Accessors for structs are of the form:
 //!
 //! ``` ignore
-//! #[no_mangle]
+//! #[unsafe(no_mangle)]
 //! pub unsafe extern "C" fn struct_name_get_member_name(*const Struct) -> *const Member;
 //! ```
 //!
@@ -33,7 +33,7 @@
 //! has the sawp_ffi copy attribute:
 //!
 //! ``` ignore
-//! #[no_mangle]
+//! #[unsafe(no_mangle)]
 //! pub unsafe extern "C" fn struct_name_get_member_name(*const Struct) -> Member;
 //! ```
 //!
@@ -74,16 +74,16 @@
 //! Will result in:
 //!
 //! ``` ignore
-//! #[no_mangle]
+//! #[unsafe(no_mangle)]
 //! pub unsafe extern "C" fn sawp_my_struct_get_num(my_struct: *const MyStruct) -> usize;
 //!
-//! #[no_mangle]
+//! #[unsafe(no_mangle)]
 //! pub unsafe extern "C" fn sawp_my_struct_get_version(my_struct: *const MyStruct) -> Version;
 //!
-//! #[no_mangle]
+//! #[unsafe(no_mangle)]
 //! pub unsafe extern "C" fn sawp_my_struct_get_file_type(my_struct: *const MyStruct) -> u8;
 //!
-//! #[no_mangle]
+//! #[unsafe(no_mangle)]
 //! pub unsafe extern "C" fn sawp_my_struct_get_complex(my_struct: *const MyStruct) -> *const Vec<u8>;
 //! ```
 //!
@@ -100,28 +100,28 @@
 //! To get the type:
 //!
 //! ``` ignore
-//! #[no_mangle]
+//! #[unsafe(no_mangle)]
 //! pub unsafe extern "C" fn enum_name_get_type(* const Enum) -> EnumType;
 //! ```
 //!
 //! For variants with named fields:
 //!
 //! ``` ignore
-//! #[no_mangle]
+//! #[unsafe(no_mangle)]
 //! pub unsafe extern "C" fn enum_name_get_variant_name_member_name(e: *const Enum) -> *const Field;
 //! ```
 //!
 //! For variants with a single unnamed field:
 //!
 //! ``` ignore
-//! #[no_mangle]
+//! #[unsafe(no_mangle)]
 //! pub unsafe extern "C" fn enum_name_get_variant_name(e: *const Enum) -> *const Field;
 //! ```
 //!
 //! For variants with multiple unnamed fields, N is the field index:
 //!
 //! ``` ignore
-//! #[no_mangle]
+//! #[unsafe(no_mangle)]
 //! pub unsafe extern "C" fn enum_name_get_variant_name_N(e: *const Enum) -> *const Field;
 //! ```
 //!
@@ -171,22 +171,22 @@
 //!     Empty,
 //! }
 //!
-//! #[no_mangle]
+//! #[unsafe(no_mangle)]
 //! pub unsafe extern "C" fn my_enum_get_unnamed_single(my_enum: *const MyEnum) -> *const u8;
 //!
-//! #[no_mangle]
+//! #[unsafe(no_mangle)]
 //! pub unsafe extern "C" fn my_enum_get_unnamed_multiple_0(my_enum: *const MyEnum) -> *const u8;
 //!
-//! #[no_mangle]
+//! #[unsafe(no_mangle)]
 //! pub unsafe extern "C" fn my_enum_get_unnamed_multiple_1(my_enum: *const MyEnum) -> *const u16;
 //!
-//! #[no_mangle]
+//! #[unsafe(no_mangle)]
 //! pub unsafe extern "C" fn my_enum_get_named_a(my_enum: *const MyEnum) -> *const u8;
 //!
-//! #[no_mangle]
+//! #[unsafe(no_mangle)]
 //! pub unsafe extern "C" fn my_enum_get_named_b(my_enum: *const MyEnum) -> *const Vec<u8>;
 //!
-//! #[no_mangle]
+//! #[unsafe(no_mangle)]
 //! pub unsafe extern "C" fn my_enum_get_named_file_type(my_enum: *const MyEnum) -> *const u8;
 //! ```
 //! ## Special type handling
@@ -219,7 +219,7 @@
 mod attrs;
 use crate::attrs::*;
 
-use heck::SnakeCase;
+use heck::ToSnakeCase;
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 
@@ -239,7 +239,7 @@ pub fn derive_sawp_ffi(input: proc_macro::TokenStream) -> proc_macro::TokenStrea
 
 fn impl_sawp_ffi(ast: &syn::DeriveInput) -> TokenStream {
     let name = &ast.ident;
-    let ffi_metas: Vec<syn::NestedMeta> = ast.attrs.iter().flat_map(get_ffi_meta).collect();
+    let ffi_metas: Vec<syn::Meta> = ast.attrs.iter().flat_map(get_ffi_meta).collect();
     let prefix = get_ffi_prefix(&ffi_metas);
     match &ast.data {
         syn::Data::Struct(data) => gen_struct_accessors(&prefix, name, data),
@@ -351,10 +351,9 @@ type ReturnType = (TokenStream, TokenStream);
 fn return_type(
     field: &TokenStream,
     ty: &syn::Type,
-    metas: &[syn::NestedMeta],
+    metas: &[syn::Meta],
     always_ptr: bool,
 ) -> ReturnType {
-    get_ffi_flag(metas);
     if !always_ptr && (is_cpp_type(ty) || has_ffi_copy_meta(metas)) {
         (quote! {#ty}, quote! {#field})
     } else if let Some(flag_repr) = get_ffi_flag(metas) {
@@ -415,8 +414,7 @@ fn gen_struct_accessors(
                 _ => continue,
             }
 
-            let ffi_metas: Vec<syn::NestedMeta> =
-                field.attrs.iter().flat_map(get_ffi_meta).collect();
+            let ffi_metas: Vec<syn::Meta> = field.attrs.iter().flat_map(get_ffi_meta).collect();
             if has_ffi_skip_meta(&ffi_metas) {
                 continue;
             }
@@ -439,7 +437,7 @@ fn gen_struct_accessors(
 /// Otherwise return *const TYPE
 fn gen_field_accessor(
     prefix: &Option<String>,
-    metas: &[syn::NestedMeta],
+    metas: &[syn::Meta],
     struct_name: &syn::Ident,
     field: &syn::Ident,
     ty: &syn::Type,
@@ -456,7 +454,7 @@ fn gen_field_accessor(
     let mut accessors = quote! {
         /// # Safety
         /// function will panic if called with null
-        #[no_mangle]
+        #[unsafe(no_mangle)]
         pub unsafe extern #ABI fn #func_name(#struct_variable: *const #struct_name) -> #ret_type {
             #deref_variable
             #ret_var
@@ -474,7 +472,7 @@ fn gen_field_accessor(
         ///
         /// # Safety
         /// function will panic if called with null
-        #[no_mangle]
+        #[unsafe(no_mangle)]
         pub unsafe extern #ABI fn #ptr_name(#struct_variable: *const #struct_name) -> *const u8 {
             #deref_variable
             (#ret_var).as_ptr()
@@ -483,7 +481,7 @@ fn gen_field_accessor(
         /// Get length of `#struct_variable.#field`
         /// # Safety
         /// function will panic if called with null
-        #[no_mangle]
+        #[unsafe(no_mangle)]
         pub unsafe extern #ABI fn #len_name(#struct_variable: *const #struct_name) -> usize {
             #deref_variable
             (#ret_var).len()
@@ -498,7 +496,7 @@ fn gen_field_accessor(
                 /// Get ptr to data of `#struct_variable.#field`
                 /// # Safety
                 /// function will panic if called with null
-                #[no_mangle]
+                #[unsafe(no_mangle)]
                 pub unsafe extern #ABI fn #ptr_name(#struct_variable: *const #struct_name) -> *const #inner {
                     #deref_variable
                     (#ret_var).as_ptr()
@@ -507,7 +505,7 @@ fn gen_field_accessor(
                 /// Get length of `#struct_variable.#field`
                 /// # Safety
                 /// function will panic if called with null
-                #[no_mangle]
+                #[unsafe(no_mangle)]
                 pub unsafe extern #ABI fn #len_name(#struct_variable: *const #struct_name) -> usize {
                     #deref_variable
                     (#ret_var).len()
@@ -519,7 +517,7 @@ fn gen_field_accessor(
                     /// Get ptr to member of `#struct_variable.#field` at index
                     /// # Safety
                     /// function will panic if called with null or an index outside bounds
-                    #[no_mangle]
+                    #[unsafe(no_mangle)]
                     pub unsafe extern #ABI fn #idx_name(#struct_variable: *const #struct_name, n: usize) -> *const #inner {
                         #deref_variable
                         (#ret_var[n])
@@ -537,7 +535,7 @@ fn gen_field_accessor(
                 /// Get ptr to member of `#struct_variable.#field` at index
                 /// # Safety
                 /// function will panic if called with null or an index outside bounds
-                #[no_mangle]
+                #[unsafe(no_mangle)]
                 pub unsafe extern #ABI fn #idx_name(#struct_variable: *const #struct_name, n: usize) -> *const #inner {
                     #deref_variable
                     (#ret_var[n]).as_ptr()
@@ -645,7 +643,7 @@ fn gen_enum_type(
 
         /// # Safety
         /// function will panic if called with null
-        #[no_mangle]
+        #[unsafe(no_mangle)]
         pub unsafe extern #ABI fn #func_name(#enum_variable: *const #name) -> #enum_name
         {
             #deref_variable
@@ -661,7 +659,7 @@ fn gen_enum_accessors(
     prefix: &Option<String>,
     name: &syn::Ident,
     data: &syn::DataEnum,
-    top_level_metas: &[syn::NestedMeta],
+    top_level_metas: &[syn::Meta],
 ) -> TokenStream {
     let variants: Vec<&syn::Variant> = data.variants.iter().collect();
     let mut stream = gen_enum_type(prefix, name, &variants);
@@ -671,7 +669,7 @@ fn gen_enum_accessors(
             match &variant.fields {
                 syn::Fields::Named(fields) => {
                     for field in &fields.named {
-                        let ffi_metas: Vec<syn::NestedMeta> =
+                        let ffi_metas: Vec<syn::Meta> =
                             field.attrs.iter().flat_map(get_ffi_meta).collect();
                         if has_ffi_skip_meta(&ffi_metas) {
                             continue;
@@ -689,7 +687,7 @@ fn gen_enum_accessors(
                 }
                 syn::Fields::Unnamed(fields) => {
                     for (i, field) in (&fields.unnamed).into_iter().enumerate() {
-                        let ffi_metas: Vec<syn::NestedMeta> =
+                        let ffi_metas: Vec<syn::Meta> =
                             field.attrs.iter().flat_map(get_ffi_meta).collect();
                         if has_ffi_skip_meta(&ffi_metas) {
                             continue;
@@ -710,7 +708,7 @@ fn gen_enum_accessors(
 /// Will have the form ENUM_get_VARIANT_FIELD
 fn gen_enum_named_accessor(
     prefix: &Option<String>,
-    metas: &[syn::NestedMeta],
+    metas: &[syn::Meta],
     enum_name: &syn::Ident,
     variant: &syn::Variant,
     field: &syn::Ident,
@@ -741,7 +739,7 @@ fn gen_enum_named_accessor(
         /// returns null if called on incorrect variant
         /// # Safety
         /// function will panic if called with null
-        #[no_mangle]
+        #[unsafe(no_mangle)]
         pub unsafe extern #ABI fn #func_name(#enum_variable: *const #enum_name) -> #ret_type {
             #deref_variable
             if let #match_branch = #enum_variable {
@@ -764,7 +762,7 @@ fn gen_enum_named_accessor(
             ///
             /// # Safety
             /// function will panic if called with null
-            #[no_mangle]
+            #[unsafe(no_mangle)]
             pub unsafe extern #ABI fn #ptr_name(#enum_variable: *const #enum_name) -> *const u8 {
                 #deref_variable
                 if let #match_branch = #enum_variable {
@@ -778,7 +776,7 @@ fn gen_enum_named_accessor(
             /// returns 0 if called on incorrect variant
             /// # Safety
             /// function will panic if called with null
-            #[no_mangle]
+            #[unsafe(no_mangle)]
             pub unsafe extern #ABI fn #len_name(#enum_variable: *const #enum_name) -> usize {
                 #deref_variable
                 if let #match_branch = #enum_variable {
@@ -800,7 +798,7 @@ fn gen_enum_named_accessor(
                 /// returns null if called on incorrect variant
                 /// # Safety
                 /// function will panic if called with null
-                #[no_mangle]
+                #[unsafe(no_mangle)]
                 pub unsafe extern #ABI fn #ptr_name(#enum_variable: *const #enum_name) -> *const #inner {
                     #deref_variable
                     if let #match_branch = #enum_variable {
@@ -814,7 +812,7 @@ fn gen_enum_named_accessor(
                 /// returns 0 if called on incorrect variant
                 /// # Safety
                 /// function will panic if called with null
-                #[no_mangle]
+                #[unsafe(no_mangle)]
                 pub unsafe extern #ABI fn #len_name(#enum_variable: *const #enum_name) -> usize {
                     #deref_variable
                     if let #match_branch = #enum_variable {
@@ -827,7 +825,7 @@ fn gen_enum_named_accessor(
                 /// Get ptr to member of `#struct_variable.#field` at index
                 /// # Safety
                 /// function will panic if called with null or an index outside bounds
-                #[no_mangle]
+                #[unsafe(no_mangle)]
                 pub unsafe extern #ABI fn #idx_name(#enum_variable: *const Vec<#inner>, n: usize) -> *const #inner {
                     if #enum_variable.is_null() {
                         panic!("{} is NULL ", stringify!(#enum_variable));
@@ -849,7 +847,7 @@ fn gen_enum_named_accessor(
 /// Generated function will return nullptr if called on wrong variant
 fn gen_enum_unnamed_accessor(
     prefix: &Option<String>,
-    metas: &[syn::NestedMeta],
+    metas: &[syn::Meta],
     enum_name: &syn::Ident,
     variant: &syn::Variant,
     field: usize,
@@ -885,7 +883,7 @@ fn gen_enum_unnamed_accessor(
         /// returns null if called on incorrect variant
         /// # Safety
         /// function will panic if called with null
-        #[no_mangle]
+        #[unsafe(no_mangle)]
         pub unsafe extern #ABI fn #func_name(#enum_variable: *const #enum_name) -> #ret_type {
             #deref_variable
             if let #match_branch = #enum_variable {
@@ -908,7 +906,7 @@ fn gen_enum_unnamed_accessor(
             ///
             /// # Safety
             /// function will panic if called with null
-            #[no_mangle]
+            #[unsafe(no_mangle)]
             pub unsafe extern #ABI fn #ptr_name(#enum_variable: *const #enum_name) -> *const u8 {
                 #deref_variable
                 if let #match_branch = #enum_variable {
@@ -922,7 +920,7 @@ fn gen_enum_unnamed_accessor(
             /// returns 0 if called on incorrect variant
             /// # Safety
             /// function will panic if called with null
-            #[no_mangle]
+            #[unsafe(no_mangle)]
             pub unsafe extern #ABI fn #len_name(#enum_variable: *const #enum_name) -> usize {
                 #deref_variable
                 if let #match_branch = #enum_variable {
@@ -944,7 +942,7 @@ fn gen_enum_unnamed_accessor(
                 /// returns null if called on incorrect variant
                 /// # Safety
                 /// function will panic if called with null
-                #[no_mangle]
+                #[unsafe(no_mangle)]
                 pub unsafe extern #ABI fn #ptr_name(#enum_variable: *const #enum_name) -> *const #inner {
                     #deref_variable
                     if let #match_branch = #enum_variable {
@@ -958,7 +956,7 @@ fn gen_enum_unnamed_accessor(
                 /// returns 0 if called on incorrect variant
                 /// # Safety
                 /// function will panic if called with null
-                #[no_mangle]
+                #[unsafe(no_mangle)]
                 pub unsafe extern #ABI fn #len_name(#enum_variable: *const #enum_name) -> usize {
                     #deref_variable
                     if let #match_branch = #enum_variable {
@@ -971,7 +969,7 @@ fn gen_enum_unnamed_accessor(
                 /// Get ptr to member of `#struct_variable.#field` at index
                 /// # Safety
                 /// function will panic if called with null or an index outside bounds
-                #[no_mangle]
+                #[unsafe(no_mangle)]
                 pub unsafe extern #ABI fn #idx_name(#enum_variable: *const Vec<#inner>, n: usize) -> *const #inner {
                     if #enum_variable.is_null() {
                         panic!("{} is NULL ", stringify!(#enum_variable));

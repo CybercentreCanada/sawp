@@ -24,11 +24,11 @@ verbose = ["sawp/verbose"]
 [dependencies]
 sawp = { path = "..", version = "^0.14.0" }
 sawp-flags = { path = "../sawp-flags", version = "^0.14.0" }
-nom = "7.1.1"
-num_enum = "0.5.1"
+nom = { workspace = true }
+num_enum = { workspace = true }
 
 [dev-dependencies]
-rstest = "0.6.4"
+rstest = { workspace = true }
 
 [lib]
 crate-type = ["staticlib", "rlib", "cdylib"]

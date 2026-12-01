@@ -1,4 +1,4 @@
-use proc_macro2::{Ident, Span, TokenStream, TokenTree};
+use proc_macro2::{Ident, Span, TokenStream};
 use quote::quote;
 
 #[proc_macro_derive(BitFlags)]
@@ -22,28 +22,8 @@ fn impl_sawp_flags(ast: &syn::DeriveInput) -> TokenStream {
 
 fn get_repr(ast: &syn::DeriveInput) -> Option<Ident> {
     ast.attrs.iter().find_map(|attr| {
-        if let Some(path) = attr.path.get_ident() {
-            if path == "repr" {
-                if let Some(tree) = attr.tokens.clone().into_iter().next() {
-                    match tree {
-                        TokenTree::Group(group) => {
-                            if let Some(ident) = group.stream().into_iter().next() {
-                                match ident {
-                                    TokenTree::Ident(ident) => Some(ident),
-                                    _ => None,
-                                }
-                            } else {
-                                None
-                            }
-                        }
-                        _ => None,
-                    }
-                } else {
-                    None
-                }
-            } else {
-                None
-            }
+        if attr.path().is_ident("repr") {
+            attr.parse_args::<Ident>().ok()
         } else {
             None
         }

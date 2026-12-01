@@ -1,6 +1,7 @@
 use crate::ErrorFlags;
 use crate::IResult;
 
+use nom::Parser;
 use sawp_flags::{Flag, Flags};
 
 #[cfg(feature = "ffi")]
@@ -10,8 +11,7 @@ use nom::bits::streaming::take as bit_take;
 use nom::bytes::streaming::take;
 use nom::combinator::{complete, flat_map, map, map_parser, peek, rest};
 use nom::multi::{count, length_data, many0, many1};
-use nom::number::streaming::{be_u16, be_u24, be_u32, be_u8};
-use nom::sequence::tuple;
+use nom::number::streaming::{be_u8, be_u16, be_u24, be_u32};
 
 use num_enum::FromPrimitive;
 
@@ -117,7 +117,7 @@ impl Payload {
         let mut error_flags = ErrorFlags::none();
 
         let (input, (raw_next_payload, reserved, payload_length)) =
-            tuple((be_u8, be_u8, be_u16))(input)?;
+            (be_u8, be_u8, be_u16).parse(input)?;
         if reserved != 0 {
             error_flags |= ErrorFlags::NonZeroReserved;
         }
@@ -134,7 +134,7 @@ impl Payload {
             error_flags |= ErrorFlags::InvalidLength;
         }
         let (input, payload_input) =
-            take(payload_length.saturating_sub(GENERIC_PAYLOAD_HEADER_LEN))(input)?;
+            take(payload_length.saturating_sub(GENERIC_PAYLOAD_HEADER_LEN)).parse(input)?;
         let (_payload_input, (payload_data, ret_err)) =
             PayloadData::parse(payload_input, payload_type)?;
         error_flags |= ret_err;
@@ -167,18 +167,18 @@ impl Payload {
     ) -> IResult<'_, (Self, Flags<ErrorFlags>)> {
         let mut error_flags = ErrorFlags::none();
 
-        let (input, (raw_next_payload, (critical_bit, reserved), payload_length)) =
-            tuple((
-                be_u8,
-                map(
-                    nom::bits::bits::<_, _, nom::error::Error<(&[u8], usize)>, _, _>(tuple((
-                        bit_take(1usize),
-                        bit_take(7usize),
-                    ))),
-                    |(crit, res)| (Some(crit), res),
-                ),
-                be_u16,
-            ))(input)?;
+        let (input, (raw_next_payload, (critical_bit, reserved), payload_length)) = (
+            be_u8,
+            map(
+                nom::bits::bits::<_, _, nom::error::Error<(&[u8], usize)>, _, _>((
+                    bit_take(1usize),
+                    bit_take(7usize),
+                )),
+                |(crit, res)| (Some(crit), res),
+            ),
+            be_u16,
+        )
+            .parse(input)?;
 
         if reserved != 0 {
             error_flags |= ErrorFlags::NonZeroReserved;
@@ -198,7 +198,7 @@ impl Payload {
             error_flags |= ErrorFlags::InvalidLength;
         }
         let (input, payload_input) =
-            take(payload_length.saturating_sub(GENERIC_PAYLOAD_HEADER_LEN))(input)?;
+            take(payload_length.saturating_sub(GENERIC_PAYLOAD_HEADER_LEN)).parse(input)?;
         let (_payload_input, (payload_data, err_ret)) =
             PayloadData::parse(payload_input, payload_type)?;
         error_flags |= err_ret;
@@ -412,7 +412,7 @@ impl PayloadData {
     // +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
     fn parse_v1_sa(input: &[u8]) -> IResult<'_, (Self, Flags<ErrorFlags>)> {
         map(
-            tuple((
+            (
                 be_u32,
                 be_u32,
                 map(many1(complete(Self::parse_v1_proposal)), |proposals| {
@@ -420,7 +420,7 @@ impl PayloadData {
                     let errs = ErrorFlags::flatten(&errs);
                     (proposals, errs)
                 }),
-            )),
+            ),
             |(doi, situation, (proposals, errs))| {
                 let error_flags = ErrorFlags::none() | errs;
                 (
@@ -432,7 +432,8 @@ impl PayloadData {
                     error_flags,
                 )
             },
-        )(input)
+        )
+        .parse(input)
     }
 
     // Proposal - RFC2408
@@ -447,15 +448,15 @@ impl PayloadData {
     // +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
     fn parse_v1_proposal(input: &[u8]) -> IResult<'_, (V1Proposal, Flags<ErrorFlags>)> {
         map(
-            tuple((
+            (
                 be_u8,
                 be_u8,
                 be_u16,
                 be_u8,
                 be_u8,
-                peek(tuple((be_u8, be_u8))),
-                flat_map(tuple((be_u8, be_u8)), |(spi_size, num_transforms)| {
-                    tuple((
+                peek((be_u8, be_u8)),
+                flat_map((be_u8, be_u8), |(spi_size, num_transforms)| {
+                    (
                         take(spi_size),
                         map(
                             count(Self::parse_v1_transform, num_transforms as usize),
@@ -466,9 +467,9 @@ impl PayloadData {
                                 (transforms, errs)
                             },
                         ),
-                    ))
+                    )
                 }),
-            )),
+            ),
             |(
                 next_payload,
                 reserved,
@@ -497,7 +498,8 @@ impl PayloadData {
                     error_flags,
                 )
             },
-        )(input)
+        )
+        .parse(input)
     }
 
     // Transform - RFC2408
@@ -514,12 +516,12 @@ impl PayloadData {
     // +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
     fn parse_v1_transform(input: &[u8]) -> IResult<'_, (V1Transform, Flags<ErrorFlags>)> {
         map(
-            tuple((
+            (
                 be_u8,
                 be_u8,
-                peek(tuple((be_u16, be_u8, be_u8, be_u16))),
+                peek((be_u16, be_u8, be_u8, be_u16)),
                 flat_map(
-                    tuple((be_u16, be_u8, be_u8, be_u16)),
+                    (be_u16, be_u8, be_u8, be_u16),
                     |(payload_length, _, _, _)| {
                         map_parser(
                             take(payload_length.saturating_sub(8)),
@@ -532,7 +534,7 @@ impl PayloadData {
                         )
                     },
                 ),
-            )),
+            ),
             |(
                 next_payload,
                 reserved,
@@ -556,7 +558,8 @@ impl PayloadData {
                     error_flags,
                 )
             },
-        )(input)
+        )
+        .parse(input)
     }
 
     // Identification - RFC2408
@@ -571,7 +574,7 @@ impl PayloadData {
     // +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
     fn parse_v1_identification(input: &[u8]) -> IResult<'_, (Self, Flags<ErrorFlags>)> {
         map(
-            tuple((be_u8, be_u24, rest)),
+            (be_u8, be_u24, rest),
             |(id_type, doi_specific_data, id_data): (_, _, &[u8])| {
                 (
                     Self::V1Identification {
@@ -582,7 +585,8 @@ impl PayloadData {
                     ErrorFlags::none(),
                 )
             },
-        )(input)
+        )
+        .parse(input)
     }
 
     // Certificate - RFC2408
@@ -596,7 +600,7 @@ impl PayloadData {
     // +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
     fn parse_v1_certificate(input: &[u8]) -> IResult<'_, (Self, Flags<ErrorFlags>)> {
         map(
-            tuple((be_u8, rest)),
+            (be_u8, rest),
             |(cert_encoding, certificate_data): (_, &[u8])| {
                 (
                     Self::V1Certificate(Certificate {
@@ -606,7 +610,8 @@ impl PayloadData {
                     ErrorFlags::none(),
                 )
             },
-        )(input)
+        )
+        .parse(input)
     }
 
     // Certificate Request - RFC2408
@@ -620,7 +625,7 @@ impl PayloadData {
     // +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
     fn parse_v1_certificate_request(input: &[u8]) -> IResult<'_, (Self, Flags<ErrorFlags>)> {
         map(
-            tuple((be_u8, rest)),
+            (be_u8, rest),
             |(cert_encoding, certification_authority): (_, &[u8])| {
                 (
                     Self::V1CertificateRequest(CertificateRequest {
@@ -630,7 +635,8 @@ impl PayloadData {
                     ErrorFlags::none(),
                 )
             },
-        )(input)
+        )
+        .parse(input)
     }
 
     // Notification - RFC2408
@@ -651,13 +657,13 @@ impl PayloadData {
     // +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
     fn parse_v1_notification(input: &[u8]) -> IResult<'_, (Self, Flags<ErrorFlags>)> {
         map(
-            tuple((
+            (
                 be_u32,
                 be_u8,
-                peek(tuple((be_u8, be_u16))),
-                flat_map(tuple((be_u8, be_u16)), |(spi_size, _)| take(spi_size)),
+                peek((be_u8, be_u16)),
+                flat_map((be_u8, be_u16), |(spi_size, _)| take(spi_size)),
                 rest,
-            )),
+            ),
             |(doi, protocol_id, (spi_size, notify_message_type), spi, notification_data): (
                 _,
                 _,
@@ -677,7 +683,8 @@ impl PayloadData {
                     ErrorFlags::none(),
                 )
             },
-        )(input)
+        )
+        .parse(input)
     }
 
     // Delete - RFC2408
@@ -694,16 +701,16 @@ impl PayloadData {
     // +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
     fn parse_v1_delete(input: &[u8]) -> IResult<'_, (Self, Flags<ErrorFlags>)> {
         map(
-            tuple((
+            (
                 be_u32,
                 be_u8,
-                peek(tuple((be_u8, be_u16))),
-                flat_map(tuple((be_u8, be_u16)), |(spi_size, num_spi)| {
+                peek((be_u8, be_u16)),
+                flat_map((be_u8, be_u16), |(spi_size, num_spi)| {
                     // Guard against spi_size == 0 as take(0) trivially succeeds
                     let n = if spi_size == 0 { 0 } else { num_spi };
                     count(take(spi_size), n.into())
                 }),
-            )),
+            ),
             |(doi, protocol_id, (spi_size, num_spi), spis): (_, _, (_, _), Vec<&[u8]>)| {
                 (
                     Self::V1Delete {
@@ -716,7 +723,8 @@ impl PayloadData {
                     ErrorFlags::none(),
                 )
             },
-        )(input)
+        )
+        .parse(input)
     }
 
     // SA KEK - RFC3547
@@ -741,7 +749,7 @@ impl PayloadData {
     // +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-!
     fn parse_v1_sa_kek(input: &[u8]) -> IResult<'_, (Self, Flags<ErrorFlags>)> {
         map(
-            tuple((
+            (
                 be_u8,
                 be_u8,
                 be_u16,
@@ -757,7 +765,7 @@ impl PayloadData {
                     let errs = ErrorFlags::flatten(&errs);
                     (attributes, errs)
                 }),
-            )),
+            ),
             |(
                 protocol,
                 src_id_type,
@@ -790,7 +798,8 @@ impl PayloadData {
                     ErrorFlags::none() | errs,
                 )
             },
-        )(input)
+        )
+        .parse(input)
     }
 
     // SA TEK - RFC2408
@@ -802,18 +811,16 @@ impl PayloadData {
     // ~                                                               ~
     // +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-!
     fn parse_v1_sa_tek(input: &[u8]) -> IResult<'_, (Self, Flags<ErrorFlags>)> {
-        map(
-            tuple((be_u8, rest)),
-            |(protocol_id, payload): (_, &[u8])| {
-                (
-                    Self::V1SaTek {
-                        protocol_id,
-                        payload: payload.to_vec(),
-                    },
-                    ErrorFlags::none(),
-                )
-            },
-        )(input)
+        map((be_u8, rest), |(protocol_id, payload): (_, &[u8])| {
+            (
+                Self::V1SaTek {
+                    protocol_id,
+                    payload: payload.to_vec(),
+                },
+                ErrorFlags::none(),
+            )
+        })
+        .parse(input)
     }
 
     // Key Download - RFC3547
@@ -826,9 +833,9 @@ impl PayloadData {
     // +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-!
     fn parse_v1_key_download(input: &[u8]) -> IResult<'_, (Self, Flags<ErrorFlags>)> {
         map(
-            tuple((
-                peek(tuple((be_u16, be_u16))),
-                flat_map(tuple((be_u16, be_u16)), |(num_packets, _reserved)| {
+            (
+                peek((be_u16, be_u16)),
+                flat_map((be_u16, be_u16), |(num_packets, _reserved)| {
                     map(
                         count(complete(Self::parse_v1_key_packet), num_packets as usize),
                         |key_packets| {
@@ -839,7 +846,7 @@ impl PayloadData {
                         },
                     )
                 }),
-            )),
+            ),
             |((num_packets, reserved), (key_packets, errs))| {
                 let mut error_flags = ErrorFlags::none() | errs;
                 if reserved != 0 {
@@ -854,7 +861,8 @@ impl PayloadData {
                     error_flags,
                 )
             },
-        )(input)
+        )
+        .parse(input)
     }
 
     // Key Packet - RFC3547
@@ -869,7 +877,7 @@ impl PayloadData {
     // +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-!
     fn parse_v1_key_packet(input: &[u8]) -> IResult<'_, (KeyPacket, Flags<ErrorFlags>)> {
         map(
-            tuple((
+            (
                 be_u8,
                 be_u8,
                 be_u16,
@@ -879,7 +887,7 @@ impl PayloadData {
                     let errs = ErrorFlags::flatten(&errs);
                     (attributes, errs)
                 }),
-            )),
+            ),
             |(kd_type, reserved, kd_length, spi, (attributes, errs)): (_, _, _, &[u8], (_, _))| {
                 let mut error_flags = ErrorFlags::none() | errs;
                 if reserved != 0 {
@@ -897,7 +905,8 @@ impl PayloadData {
                     error_flags,
                 )
             },
-        )(input)
+        )
+        .parse(input)
     }
 
     // Sequence Number - RFC3547
@@ -909,7 +918,8 @@ impl PayloadData {
     fn parse_v1_sequence_number(input: &[u8]) -> IResult<'_, (Self, Flags<ErrorFlags>)> {
         map(be_u32, |sequence| {
             (Self::V1SequenceNumber(sequence), ErrorFlags::none())
-        })(input)
+        })
+        .parse(input)
     }
 
     // Security Association - RFC7296
@@ -928,7 +938,8 @@ impl PayloadData {
                 (proposals, errs)
             }),
             |(proposals, errs)| (Self::SecurityAssociation(proposals), errs),
-        )(input)
+        )
+        .parse(input)
     }
 
     // Proposal - RFC7296
@@ -947,15 +958,15 @@ impl PayloadData {
     // +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
     fn parse_proposal(input: &[u8]) -> IResult<'_, (Proposal, Flags<ErrorFlags>)> {
         map(
-            tuple((
+            (
                 be_u8,
                 be_u8,
                 be_u16,
                 be_u8,
                 be_u8,
-                peek(tuple((be_u8, be_u8))),
-                flat_map(tuple((be_u8, be_u8)), |(spi_size, num_transforms)| {
-                    tuple((
+                peek((be_u8, be_u8)),
+                flat_map((be_u8, be_u8), |(spi_size, num_transforms)| {
+                    (
                         take(spi_size),
                         map(
                             count(Self::parse_transform, num_transforms as usize),
@@ -966,9 +977,9 @@ impl PayloadData {
                                 (transforms, errs)
                             },
                         ),
-                    ))
+                    )
                 }),
-            )),
+            ),
             |(
                 last_substruc,
                 reserved,
@@ -997,7 +1008,8 @@ impl PayloadData {
                     error_flags,
                 )
             },
-        )(input)
+        )
+        .parse(input)
     }
 
     // Transform - RFC7296
@@ -1017,27 +1029,29 @@ impl PayloadData {
         let (
             input,
             (last_substruc, reserved, transform_length, transform_type, reserved2, transform_id),
-        ) = tuple((
+        ) = (
             be_u8,
             be_u8,
             be_u16,
             map(be_u8, TransformType::from),
             be_u8,
             be_u16,
-        ))(input)?;
+        )
+            .parse(input)?;
         if reserved != 0 || reserved2 != 0 {
             error_flags |= ErrorFlags::NonZeroReserved;
         }
         if transform_length < 8 {
             error_flags |= ErrorFlags::InvalidLength;
         }
-        let (input, attributes_input) = take(transform_length.saturating_sub(8))(input)?;
+        let (input, attributes_input) = take(transform_length.saturating_sub(8)).parse(input)?;
         let (_attributes_input, (attributes, errs)) =
             map(many0(complete(Self::parse_attribute)), |attributes| {
                 let (attributes, errs): (Vec<_>, Vec<_>) = attributes.into_iter().unzip();
                 let errs = ErrorFlags::flatten(&errs);
                 (attributes, errs)
-            })(attributes_input)?;
+            })
+            .parse(attributes_input)?;
         Ok((
             input,
             (
@@ -1071,20 +1085,21 @@ impl PayloadData {
     // In TV mode, Attribute Length is no present and Attribute Value is 2 octets.
     pub fn parse_attribute(input: &[u8]) -> IResult<'_, (Attribute, Flags<ErrorFlags>)> {
         let (input, (att_format, att_type)) = map(
-            nom::bits::bits::<_, _, nom::error::Error<(&[u8], usize)>, _, _>(tuple((
+            nom::bits::bits::<_, _, nom::error::Error<(&[u8], usize)>, _, _>((
                 bit_take(1usize),
                 bit_take(15_usize),
-            ))),
+            )),
             |(att_format, att_value): (u8, u16)| (AttributeFormat::from(att_format), att_value),
-        )(input)?;
+        )
+        .parse(input)?;
 
         let (input, (att_length, att_value)) = match att_format {
             AttributeFormat::TypeLengthValue => {
-                let (input, att_value) = length_data(be_u16)(input)?;
+                let (input, att_value) = length_data(be_u16).parse(input)?;
                 (input, (att_value.len() as u16, att_value))
             }
             AttributeFormat::TypeValue => {
-                let (input, att_value) = take(2usize)(input)?;
+                let (input, att_value) = take(2usize).parse(input)?;
                 (input, (0u16, att_value))
             }
         };
@@ -1115,7 +1130,7 @@ impl PayloadData {
     // +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
     fn parse_ke(input: &[u8]) -> IResult<'_, (Self, Flags<ErrorFlags>)> {
         map(
-            tuple((be_u16, be_u16, rest)),
+            (be_u16, be_u16, rest),
             |(diffie_hellman_group_num, reserved, key_exchange_data): (_, _, &[u8])| {
                 let mut error_flags = ErrorFlags::none();
                 if reserved != 0 {
@@ -1130,21 +1145,24 @@ impl PayloadData {
                     error_flags,
                 )
             },
-        )(input)
+        )
+        .parse(input)
     }
 
     // See parse_traffic_selector
     fn parse_traffic_selector_init(input: &[u8]) -> IResult<'_, (Self, Flags<ErrorFlags>)> {
         map(Self::parse_traffic_selector, |(ts, err)| {
             (Self::TrafficSelectorInitiator(ts), err)
-        })(input)
+        })
+        .parse(input)
     }
 
     // See parse_traffic_selector
     fn parse_traffic_selector_resp(input: &[u8]) -> IResult<'_, (Self, Flags<ErrorFlags>)> {
         map(Self::parse_traffic_selector, |(ts, err)| {
             (Self::TrafficSelectorResponder(ts), err)
-        })(input)
+        })
+        .parse(input)
     }
 
     // Traffic Selector Init/Resp - RFC7296
@@ -1159,9 +1177,9 @@ impl PayloadData {
     // +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
     fn parse_traffic_selector(input: &[u8]) -> IResult<'_, (TrafficSelector, Flags<ErrorFlags>)> {
         map(
-            tuple((
-                peek(tuple((be_u8, be_u24))),
-                flat_map(tuple((be_u8, be_u24)), |(number_ts, _): (u8, u32)| {
+            (
+                peek((be_u8, be_u24)),
+                flat_map((be_u8, be_u24), |(number_ts, _): (u8, u32)| {
                     map(
                         count(Self::parse_traffic_selector_body, number_ts.into()),
                         |traffic_selectors| {
@@ -1172,7 +1190,7 @@ impl PayloadData {
                         },
                     )
                 }),
-            )),
+            ),
             |((number_ts, reserved), (traffic_selectors, errs))| {
                 (
                     TrafficSelector {
@@ -1183,7 +1201,8 @@ impl PayloadData {
                     errs,
                 )
             },
-        )(input)
+        )
+        .parse(input)
     }
 
     // Traffic Selector - RFC7296
@@ -1210,15 +1229,15 @@ impl PayloadData {
     ) -> IResult<'_, (TrafficSelectorBody, Flags<ErrorFlags>)> {
         let mut error_flags = ErrorFlags::none();
         let (input, (ts_type, ip_protocol_id, selector_length)) =
-            tuple((be_u8, be_u8, be_u16))(input)?;
+            (be_u8, be_u8, be_u16).parse(input)?;
         if selector_length < 4 {
             error_flags |= ErrorFlags::InvalidLength;
         }
-        let (input, selector_input) = take(selector_length.saturating_sub(4))(input)?;
+        let (input, selector_input) = take(selector_length.saturating_sub(4)).parse(input)?;
 
         let (_selector_input, (address, errs)) = match ts_type {
             7 => map(
-                tuple((be_u16, be_u16, be_u32, be_u32)),
+                (be_u16, be_u16, be_u32, be_u32),
                 |(start_port, end_port, starting_address, ending_address)| {
                     (
                         Address::Ipv4(AddressV4 {
@@ -1230,9 +1249,10 @@ impl PayloadData {
                         ErrorFlags::none(),
                     )
                 },
-            )(selector_input)?,
+            )
+            .parse(selector_input)?,
             8 => map(
-                tuple((be_u16, be_u16, take(16usize), take(16usize))),
+                (be_u16, be_u16, take(16usize), take(16usize)),
                 |(start_port, end_port, starting_address, ending_address): (_, _, &[u8], &[u8])| {
                     // SAFETY:
                     // The two arrays we slice are guaranteed to be exactly 16 bytes
@@ -1248,9 +1268,10 @@ impl PayloadData {
                         ErrorFlags::none(),
                     )
                 },
-            )(selector_input)?,
+            )
+            .parse(selector_input)?,
             9 => map(
-                tuple((be_u8, be_u24, be_u8, be_u24, be_u8, be_u8, be_u8, be_u8)),
+                (be_u8, be_u24, be_u8, be_u24, be_u8, be_u8, be_u8, be_u8),
                 |(
                     reserved,
                     starting_address,
@@ -1279,10 +1300,12 @@ impl PayloadData {
                         error_flags,
                     )
                 },
-            )(selector_input)?,
+            )
+            .parse(selector_input)?,
             _ => map(rest, |data: &[u8]| {
                 (Address::Unknown(data.to_vec()), ErrorFlags::none())
-            })(selector_input)?,
+            })
+            .parse(selector_input)?,
         };
         error_flags |= errs;
 
@@ -1311,7 +1334,7 @@ impl PayloadData {
     // +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
     fn parse_certificate(input: &[u8]) -> IResult<'_, (Self, Flags<ErrorFlags>)> {
         map(
-            tuple((be_u8, rest)),
+            (be_u8, rest),
             |(cert_encoding, certificate_data): (_, &[u8])| {
                 (
                     Self::Certificate(Certificate {
@@ -1321,7 +1344,8 @@ impl PayloadData {
                     ErrorFlags::none(),
                 )
             },
-        )(input)
+        )
+        .parse(input)
     }
 
     // Certificate Request
@@ -1335,7 +1359,7 @@ impl PayloadData {
     // +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
     fn parse_certificate_request(input: &[u8]) -> IResult<'_, (Self, Flags<ErrorFlags>)> {
         map(
-            tuple((be_u8, rest)),
+            (be_u8, rest),
             |(cert_encoding, certification_authority): (_, &[u8])| {
                 (
                     Self::CertificateRequest(CertificateRequest {
@@ -1345,7 +1369,8 @@ impl PayloadData {
                     ErrorFlags::none(),
                 )
             },
-        )(input)
+        )
+        .parse(input)
     }
 
     // Authentication
@@ -1360,7 +1385,7 @@ impl PayloadData {
     // +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
     fn parse_authentication(input: &[u8]) -> IResult<'_, (Self, Flags<ErrorFlags>)> {
         map(
-            tuple((be_u8, be_u24, rest)),
+            (be_u8, be_u24, rest),
             |(auth_method, reserved, authentication_data): (_, _, &[u8])| {
                 let mut error_flags = ErrorFlags::none();
                 if reserved != 0 {
@@ -1375,7 +1400,8 @@ impl PayloadData {
                     error_flags,
                 )
             },
-        )(input)
+        )
+        .parse(input)
     }
 
     // Simply takes the rest of the buffer, clones it into a vec and returns it.
@@ -1400,12 +1426,12 @@ impl PayloadData {
     // +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
     fn parse_notify(input: &[u8]) -> IResult<'_, (Self, Flags<ErrorFlags>)> {
         map(
-            tuple((
+            (
                 be_u8,
-                peek(tuple((be_u8, be_u16))),
-                flat_map(tuple((be_u8, be_u16)), |(spi_size, _type)| take(spi_size)),
+                peek((be_u8, be_u16)),
+                flat_map((be_u8, be_u16), |(spi_size, _type)| take(spi_size)),
                 rest,
-            )),
+            ),
             |(protocol_id, (spi_size, notify_message_type), spi, notification_data): (
                 _,
                 (_, _),
@@ -1423,20 +1449,23 @@ impl PayloadData {
                     ErrorFlags::none(),
                 )
             },
-        )(input)
+        )
+        .parse(input)
     }
 
     // See parse_identification
     fn parse_identification_init(input: &[u8]) -> IResult<'_, (Self, Flags<ErrorFlags>)> {
         map(Self::parse_identification, |(identification, err)| {
             (Self::IdentificationInit(identification), err)
-        })(input)
+        })
+        .parse(input)
     }
 
     fn parse_identification_resp(input: &[u8]) -> IResult<'_, (Self, Flags<ErrorFlags>)> {
         map(Self::parse_identification, |(identification, err)| {
             (Self::IdentificationResp(identification), err)
-        })(input)
+        })
+        .parse(input)
     }
 
     // Identification - RFC7296
@@ -1451,7 +1480,7 @@ impl PayloadData {
     // +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
     fn parse_identification(input: &[u8]) -> IResult<'_, (Identification, Flags<ErrorFlags>)> {
         map(
-            tuple((be_u8, be_u24, rest)),
+            (be_u8, be_u24, rest),
             |(id_type, reserved, identification_data): (_, _, &[u8])| {
                 let mut error_flags = ErrorFlags::none();
                 if reserved != 0 {
@@ -1466,7 +1495,8 @@ impl PayloadData {
                     error_flags,
                 )
             },
-        )(input)
+        )
+        .parse(input)
     }
 
     // Delete - RFC7296
@@ -1481,15 +1511,15 @@ impl PayloadData {
     // +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
     fn parse_delete(input: &[u8]) -> IResult<'_, (Self, Flags<ErrorFlags>)> {
         map(
-            tuple((
+            (
                 be_u8,
-                peek(tuple((be_u8, be_u16))),
-                flat_map(tuple((be_u8, be_u16)), |(spi_size, num_spi)| {
+                peek((be_u8, be_u16)),
+                flat_map((be_u8, be_u16), |(spi_size, num_spi)| {
                     // Guard against spi_size == 0 as take(0) trivially succeeds
                     let n = if spi_size == 0 { 0 } else { num_spi };
                     count(take(spi_size), n.into())
                 }),
-            )),
+            ),
             |(protocol_id, (spi_size, num_spi), spis): (_, (_, _), Vec<&[u8]>)| {
                 (
                     Self::Delete {
@@ -1501,7 +1531,8 @@ impl PayloadData {
                     ErrorFlags::none(),
                 )
             },
-        )(input)
+        )
+        .parse(input)
     }
 
     // Config - RFC7296
@@ -1516,7 +1547,7 @@ impl PayloadData {
     // +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
     fn parse_config(input: &[u8]) -> IResult<'_, (Self, Flags<ErrorFlags>)> {
         map(
-            tuple((
+            (
                 be_u8,
                 be_u24,
                 map(many0(complete(Self::parse_attribute)), |attributes| {
@@ -1524,7 +1555,7 @@ impl PayloadData {
                     let errs = ErrorFlags::flatten(&errs);
                     (attributes, errs)
                 }),
-            )),
+            ),
             |(cfg_type, reserved, (attributes, errs))| {
                 let mut error_flags = ErrorFlags::none() | errs;
                 if reserved != 0 {
@@ -1539,7 +1570,8 @@ impl PayloadData {
                     error_flags,
                 )
             },
-        )(input)
+        )
+        .parse(input)
     }
 
     // Extensible Authentication Protocol (EAP) - RFC7296
@@ -1552,7 +1584,7 @@ impl PayloadData {
     // +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
     fn parse_eap(input: &[u8]) -> IResult<'_, (Self, Flags<ErrorFlags>)> {
         map(
-            tuple((be_u8, be_u8, be_u16, be_u8, rest)),
+            (be_u8, be_u8, be_u16, be_u8, rest),
             |(code, identifier, length, r#type, type_data): (_, _, _, _, &[u8])| {
                 (
                     Self::ExtensibleAuthenticationProtocol {
@@ -1565,7 +1597,8 @@ impl PayloadData {
                     ErrorFlags::none(),
                 )
             },
-        )(input)
+        )
+        .parse(input)
     }
 }
 
