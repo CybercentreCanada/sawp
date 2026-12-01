@@ -43,8 +43,9 @@ edition = "2024"
 
 [workspace.dependencies]
 criterion = "0.7.0"
-rstest = { version = "0.29.1", default-features = false }
 nom = "8.0.0"
+num_enum = "0.7.6"
+rstest = { version = "0.29.1", default-features = false }
 
 [features]
 ffi = ["cbindgen", "sawp-ffi"]
