@@ -23,7 +23,7 @@ verbose = ["sawp/verbose"]
 ffi = ["cbindgen", "sawp/ffi", "sawp-ffi"]
 
 [build-dependencies]
-cbindgen = {version = "0.15", optional = true}
+cbindgen = { workspace = true, optional = true }
 
 [dependencies]
 sawp-ffi = { path = "../sawp-ffi", version = "^0.14.0", optional = true}
