@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased] - ReleaseDate
 ### Fixed
 - sawp-modbus: Read Holding/Input Registers responses no longer get `DATA_VALUE` in `Message::matches()`: register reads expect two octets per register, not one bit
+- sawp-modbus: Write Multiple Coils/Registers responses check the quantity against the coil (2000) and register (125) limits, which were swapped
 
 ## [0.14.0] - 2026-11-13
 ### Added

@@ -758,10 +758,10 @@ impl Message {
             }
 
             if self.access_type.intersects(AccessType::BIT_ACCESS_MASK) {
-                if quantity > MAX_QUANTITY_WORD_ACCESS {
+                if quantity > MAX_QUANTITY_BIT_ACCESS {
                     self.error_flags |= ErrorFlags::DATA_VALUE;
                 }
-            } else if quantity > MAX_QUANTITY_BIT_ACCESS {
+            } else if quantity > MAX_QUANTITY_WORD_ACCESS {
                 self.error_flags |= ErrorFlags::DATA_VALUE;
             }
 
@@ -3147,6 +3147,31 @@ mod tests {
         assert!(checked.matches(&parse(resp, Direction::ToClient)));
         assert_eq!(
             checked.error_flags.contains(ErrorFlags::DATA_VALUE),
+            data_value
+        );
+    }
+
+    #[rstest(
+        func,
+        quantity,
+        data_value,
+        // write multiple coils: 1 to 2000 coils
+        case::coils_200(0x0f, 200, false),
+        case::coils_max(0x0f, 2000, false),
+        case::coils_too_many(0x0f, 2001, true),
+        // write multiple registers: 1 to 125 registers
+        case::regs_max(0x10, 125, false),
+        case::regs_200(0x10, 200, true),
+        case::regs_3200(0x10, 3200, true),
+    )]
+    fn test_write_response_quantity(func: u8, quantity: u16, data_value: bool) {
+        let mut input = vec![0x00, 0x01, 0x00, 0x00, 0x00, 0x06, 0x01, func, 0x00, 0x00];
+        input.extend_from_slice(&quantity.to_be_bytes());
+
+        let modbus = Modbus::default();
+        let (_, msg) = modbus.parse(&input, Direction::ToClient).unwrap();
+        assert_eq!(
+            msg.unwrap().error_flags.contains(ErrorFlags::DATA_VALUE),
             data_value
         );
     }
